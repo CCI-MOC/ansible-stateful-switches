@@ -359,22 +359,38 @@ def generateINTFConfig(interfaces: dict):
                     config_dict[member_port].append(portmode_str)
 
         # "tagged" field
-        if "tagged" in fields:
-            new_tagged = []
-            # loop through fields["tagged"] and expand any X:Y ranges
-            for tagged in fields["tagged"]:
-                tagged_str = str(tagged)
-                if ":" in tagged_str:
-                    # If the item contains a range, expand it
-                    vlan_range = tagged_str.split(":")
-                    vlan_range = list(range(int(vlan_range[0]), int(vlan_range[1]) + 1))
-                    # Add the expanded range to the new list
-                    new_tagged += vlan_range
-                else:
-                    # If no range, just add the item to the new list
-                    new_tagged.append(tagged_str)
+        # NXOS drops frames on the native vlan of a trunk unless that vlan is also in
+        # its allowed list, so a hybrid port also allows its untagged vlan. Like OS9 and
+        # NVUE, a hybrid port without tagged vlans then carries only its untagged vlan
+        is_hybrid_untagged = fields.get("portmode") == "hybrid" and "untagged" in fields
+        if "tagged" in fields or is_hybrid_untagged:
+            if fields.get("tagged") == "all":
+                # Every vlan is allowed, including the untagged vlan of a hybrid port
+                allowed_vl_string = "all"
+            else:
+                new_tagged = []
+                # loop through fields["tagged"] and expand any X:Y ranges
+                for tagged in fields.get("tagged", []):
+                    tagged_str = str(tagged)
+                    if ":" in tagged_str:
+                        # If the item contains a range, expand it
+                        vlan_range = tagged_str.split(":")
+                        vlan_range = list(
+                            range(int(vlan_range[0]), int(vlan_range[1]) + 1)
+                        )
+                        # Add the expanded range to the new list
+                        new_tagged += vlan_range
+                    else:
+                        # If no range, just add the item to the new list
+                        new_tagged.append(tagged_str)
 
-            allowed_vl_string = ",".join(list(map(str, new_tagged)))
+                if is_hybrid_untagged and str(fields["untagged"]) not in map(
+                    str, new_tagged
+                ):
+                    new_tagged.append(fields["untagged"])
+
+                allowed_vl_string = ",".join(list(map(str, new_tagged)))
+
             tagged_str = f"switchport trunk allowed vlan {allowed_vl_string}"
             config_dict[dict_key].append(tagged_str)
 
