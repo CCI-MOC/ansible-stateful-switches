@@ -189,3 +189,33 @@ def test_generateINTFConfig_hybrid_allows_untagged(fields, expected_allowed):
 def test_generateINTFConfig_trunk_without_tagged_has_no_allowed_list():
     res = cisco_nxos.generateINTFConfig({"Ethernet1/1": {"portmode": "trunk"}})
     assert res == ["", "interface Ethernet1/1", "  switchport mode trunk"]
+
+
+@pytest.mark.parametrize(
+    "fields, expected_config",
+    [
+        (
+            {"portmode": "trunk", "tagged": "all"},
+            [
+                "",
+                "interface Ethernet1/1",
+                "  switchport mode trunk",
+                "  switchport trunk allowed vlan all",
+            ],
+        ),
+        # "all" already includes the untagged vlan of a hybrid port
+        (
+            {"portmode": "hybrid", "untagged": 100, "tagged": "all"},
+            [
+                "",
+                "interface Ethernet1/1",
+                "  switchport mode trunk",
+                "  switchport trunk allowed vlan all",
+                "  switchport trunk native vlan 100",
+            ],
+        ),
+    ],
+)
+def test_generateINTFConfig_tagged_all(fields, expected_config):
+    res = cisco_nxos.generateINTFConfig({"Ethernet1/1": fields})
+    assert res == expected_config
