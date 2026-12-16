@@ -359,10 +359,14 @@ def generateINTFConfig(interfaces: dict):
                     config_dict[member_port].append(portmode_str)
 
         # "tagged" field
-        if "tagged" in fields:
+        # NXOS drops frames on the native vlan of a trunk unless that vlan is also in
+        # its allowed list, so a hybrid port also allows its untagged vlan. Like OS9 and
+        # NVUE, a hybrid port without tagged vlans then carries only its untagged vlan
+        is_hybrid_untagged = fields.get("portmode") == "hybrid" and "untagged" in fields
+        if "tagged" in fields or is_hybrid_untagged:
             new_tagged = []
             # loop through fields["tagged"] and expand any X:Y ranges
-            for tagged in fields["tagged"]:
+            for tagged in fields.get("tagged", []):
                 tagged_str = str(tagged)
                 if ":" in tagged_str:
                     # If the item contains a range, expand it
@@ -373,6 +377,11 @@ def generateINTFConfig(interfaces: dict):
                 else:
                     # If no range, just add the item to the new list
                     new_tagged.append(tagged_str)
+
+            if is_hybrid_untagged and str(fields["untagged"]) not in map(
+                str, new_tagged
+            ):
+                new_tagged.append(fields["untagged"])
 
             allowed_vl_string = ",".join(list(map(str, new_tagged)))
             tagged_str = f"switchport trunk allowed vlan {allowed_vl_string}"

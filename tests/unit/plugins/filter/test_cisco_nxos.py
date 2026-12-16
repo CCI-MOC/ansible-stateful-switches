@@ -148,3 +148,44 @@ def test_generateVLANConfig():
 def test_generateINTFConfig(iface_config, expected_config):
     res = cisco_nxos.generateINTFConfig(iface_config)
     assert res == expected_config
+
+
+@pytest.mark.parametrize(
+    "fields, expected_allowed",
+    [
+        # The untagged vlan is added to the allowed list
+        (
+            {"portmode": "hybrid", "untagged": 2326, "tagged": [2327]},
+            "  switchport trunk allowed vlan 2327,2326",
+        ),
+        # The untagged vlan is not repeated when it is already tagged
+        (
+            {"portmode": "hybrid", "untagged": 2326, "tagged": [2326, 2327]},
+            "  switchport trunk allowed vlan 2326,2327",
+        ),
+        # or when a tagged range covers it
+        (
+            {"portmode": "hybrid", "untagged": 2326, "tagged": ["2325:2327"]},
+            "  switchport trunk allowed vlan 2325,2326,2327",
+        ),
+        # Without tagged vlans, only the untagged vlan is allowed
+        (
+            {"portmode": "hybrid", "untagged": 2326},
+            "  switchport trunk allowed vlan 2326",
+        ),
+    ],
+)
+def test_generateINTFConfig_hybrid_allows_untagged(fields, expected_allowed):
+    res = cisco_nxos.generateINTFConfig({"Ethernet1/8/1": fields})
+    assert res == [
+        "",
+        "interface Ethernet1/8/1",
+        "  switchport mode trunk",
+        expected_allowed,
+        "  switchport trunk native vlan 2326",
+    ]
+
+
+def test_generateINTFConfig_trunk_without_tagged_has_no_allowed_list():
+    res = cisco_nxos.generateINTFConfig({"Ethernet1/1": {"portmode": "trunk"}})
+    assert res == ["", "interface Ethernet1/1", "  switchport mode trunk"]
